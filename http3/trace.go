@@ -1,13 +1,14 @@
 package http3
 
 import (
-	"crypto/tls"
 	"net"
 	"net/http/httptrace"
 	"net/textproto"
 	"time"
 
-	"github.com/quic-go/quic-go"
+	tls "github.com/Psiphon-Labs/psiphon-tls"
+
+	"github.com/Psiphon-Labs/quic-go"
 )
 
 func traceGetConn(trace *httptrace.ClientTrace, hostPort string) {

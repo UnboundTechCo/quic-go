@@ -3,10 +3,11 @@ package handshake
 import (
 	"crypto"
 	"crypto/hkdf"
-	"crypto/tls"
 	"fmt"
 
-	"github.com/quic-go/quic-go/internal/protocol"
+	tls "github.com/Psiphon-Labs/psiphon-tls"
+
+	"github.com/Psiphon-Labs/quic-go/internal/protocol"
 )
 
 var (

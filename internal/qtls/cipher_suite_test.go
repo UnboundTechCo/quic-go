@@ -2,12 +2,13 @@ package qtls
 
 import (
 	"crypto/fips140"
-	"crypto/tls"
 	"fmt"
 	"net"
 	"testing"
 
-	"github.com/quic-go/quic-go/internal/testdata"
+	tls "github.com/Psiphon-Labs/psiphon-tls"
+
+	"github.com/Psiphon-Labs/quic-go/internal/testdata"
 
 	"github.com/stretchr/testify/require"
 )

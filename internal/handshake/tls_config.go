@@ -1,8 +1,9 @@
 package handshake
 
 import (
-	"crypto/tls"
 	"net"
+
+	tls "github.com/Psiphon-Labs/psiphon-tls"
 )
 
 func setupConfigForServer(conf *tls.Config, localAddr, remoteAddr net.Addr) *tls.Config {

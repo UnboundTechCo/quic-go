@@ -1,10 +1,11 @@
 package handshake
 
 import (
-	"crypto/tls"
 	"net"
 	"reflect"
 	"testing"
+
+	tls "github.com/Psiphon-Labs/psiphon-tls"
 
 	"github.com/stretchr/testify/require"
 )

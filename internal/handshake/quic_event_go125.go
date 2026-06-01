@@ -2,7 +2,7 @@
 
 package handshake
 
-import "crypto/tls"
+import tls "github.com/Psiphon-Labs/psiphon-tls"
 
 const quicErrorEvent tls.QUICEventKind = -1
 

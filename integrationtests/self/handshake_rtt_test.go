@@ -2,14 +2,15 @@ package self_test
 
 import (
 	"context"
-	"crypto/tls"
 	"io"
 	"net"
 	"testing"
 	"testing/synctest"
 	"time"
 
-	"github.com/quic-go/quic-go"
+	tls "github.com/Psiphon-Labs/psiphon-tls"
+
+	"github.com/Psiphon-Labs/quic-go"
 
 	"github.com/stretchr/testify/require"
 )

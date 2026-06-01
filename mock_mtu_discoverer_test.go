@@ -12,9 +12,9 @@ package quic
 import (
 	reflect "reflect"
 
-	ackhandler "github.com/quic-go/quic-go/internal/ackhandler"
-	monotime "github.com/quic-go/quic-go/internal/monotime"
-	protocol "github.com/quic-go/quic-go/internal/protocol"
+	ackhandler "github.com/Psiphon-Labs/quic-go/internal/ackhandler"
+	monotime "github.com/Psiphon-Labs/quic-go/internal/monotime"
+	protocol "github.com/Psiphon-Labs/quic-go/internal/protocol"
 	gomock "go.uber.org/mock/gomock"
 )
 

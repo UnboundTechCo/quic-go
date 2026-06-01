@@ -1,8 +1,9 @@
 package protocol
 
 import (
-	"crypto/tls"
 	"testing"
+
+	tls "github.com/Psiphon-Labs/psiphon-tls"
 
 	"github.com/stretchr/testify/require"
 )

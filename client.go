@@ -2,11 +2,12 @@ package quic
 
 import (
 	"context"
-	"crypto/tls"
 	"errors"
 	"net"
 
-	"github.com/quic-go/quic-go/internal/protocol"
+	tls "github.com/Psiphon-Labs/psiphon-tls"
+
+	"github.com/Psiphon-Labs/quic-go/internal/protocol"
 )
 
 // make it possible to mock connection ID for initial generation in the tests

@@ -1,11 +1,12 @@
 package tools
 
 import (
-	"crypto/tls"
 	"crypto/x509"
 	"io"
 	"net"
 	"testing"
+
+	tls "github.com/Psiphon-Labs/psiphon-tls"
 
 	"github.com/stretchr/testify/require"
 )

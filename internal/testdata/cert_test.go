@@ -1,9 +1,10 @@
 package testdata
 
 import (
-	"crypto/tls"
 	"io"
 	"testing"
+
+	tls "github.com/Psiphon-Labs/psiphon-tls"
 
 	"github.com/stretchr/testify/require"
 )

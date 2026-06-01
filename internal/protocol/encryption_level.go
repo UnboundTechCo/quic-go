@@ -1,8 +1,9 @@
 package protocol
 
 import (
-	"crypto/tls"
 	"fmt"
+
+	tls "github.com/Psiphon-Labs/psiphon-tls"
 )
 
 // EncryptionLevel is the encryption level
