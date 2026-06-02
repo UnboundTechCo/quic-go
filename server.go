@@ -14,6 +14,7 @@ import (
 	"github.com/Psiphon-Labs/quic-go/internal/monotime"
 	"github.com/Psiphon-Labs/quic-go/internal/protocol"
 	"github.com/Psiphon-Labs/quic-go/internal/qerr"
+	"github.com/Psiphon-Labs/quic-go/internal/qtls"
 	"github.com/Psiphon-Labs/quic-go/internal/utils"
 	"github.com/Psiphon-Labs/quic-go/internal/wire"
 	"github.com/Psiphon-Labs/quic-go/qlog"
@@ -497,7 +498,28 @@ func (s *baseServer) handlePacketImpl(p receivedPacket) bool /* is the buffer st
 		s.logger.Debugf("Error parsing packet: %s", err)
 		return false
 	}
-	if hdr.Type == protocol.PacketTypeInitial && p.Size() < protocol.MinInitialPacketSize {
+
+	// [Psiphon]
+	// Both Obfuscated QUIC and QUIC over WebRTC SRTP adjust the max
+	// packet size to allow for additional overhead. Enforce a reduced
+	// minimum initial packet size when the adjustment results in a max
+	// packet size less than protocol.MinInitialPacketSize.
+	minInitialPacketSize := protocol.ByteCount(protocol.MinInitialPacketSize)
+	if s.config.ServerMaxPacketSizeAdjustment != nil {
+
+		maxPacketSize := protocol.ByteCount(protocol.InitialPacketSize)
+		adjustment := protocol.ByteCount(s.config.ServerMaxPacketSizeAdjustment(p.remoteAddr))
+		maxPacketSize -= adjustment
+		if maxPacketSize < 0 {
+			maxPacketSize = 0
+		}
+
+		if maxPacketSize < minInitialPacketSize {
+			minInitialPacketSize = maxPacketSize
+		}
+	}
+
+	if hdr.Type == protocol.PacketTypeInitial && p.Size() < minInitialPacketSize {
 		s.logger.Debugf("Dropping a packet that is too small to be a valid Initial (%d bytes)", p.Size())
 		if s.qlogger != nil {
 			s.qlogger.RecordEvent(qlog.PacketDropped{
@@ -657,6 +679,134 @@ func (s *baseServer) cleanupZeroRTTQueues(now monotime.Time) {
 	s.nextZeroRTTCleanup = nextCleanup
 }
 
+// [Psiphon]
+type stubCryptoSetup struct {
+	initialOpener handshake.LongHeaderOpener
+}
+
+var errNotSupported = errors.New("not supported")
+
+func (s *stubCryptoSetup) StartHandshake(context.Context) error {
+	return nil
+}
+func (s *stubCryptoSetup) Close() error {
+	return errNotSupported
+}
+func (s *stubCryptoSetup) ChangeConnectionID(protocol.ConnectionID) {
+}
+func (s *stubCryptoSetup) GetSessionTicket() ([]byte, error) {
+	return nil, errNotSupported
+}
+func (s *stubCryptoSetup) HandleMessage([]byte, protocol.EncryptionLevel) error {
+	return nil
+}
+func (s *stubCryptoSetup) NextEvent() handshake.Event {
+	return handshake.Event{}
+}
+func (s *stubCryptoSetup) SetLargest1RTTAcked(protocol.PacketNumber) error {
+	return errNotSupported
+}
+func (s *stubCryptoSetup) DiscardInitialKeys() {
+}
+func (s *stubCryptoSetup) SetHandshakeConfirmed() {
+}
+func (s *stubCryptoSetup) ConnectionState() handshake.ConnectionState {
+	return handshake.ConnectionState{}
+}
+func (s *stubCryptoSetup) TLSConnectionMetrics() tls.ConnectionMetrics {
+	return tls.ConnectionMetrics{}
+}
+func (s *stubCryptoSetup) GetInitialOpener() (handshake.LongHeaderOpener, error) {
+	return s.initialOpener, nil
+}
+func (s *stubCryptoSetup) GetHandshakeOpener() (handshake.LongHeaderOpener, error) {
+	return nil, errNotSupported
+}
+func (s *stubCryptoSetup) Get0RTTOpener() (handshake.LongHeaderOpener, error) {
+	return nil, errNotSupported
+}
+func (s *stubCryptoSetup) Get1RTTOpener() (handshake.ShortHeaderOpener, error) {
+	return nil, errNotSupported
+}
+func (s *stubCryptoSetup) GetInitialSealer() (handshake.LongHeaderSealer, error) {
+	return nil, errNotSupported
+}
+func (s *stubCryptoSetup) GetHandshakeSealer() (handshake.LongHeaderSealer, error) {
+	return nil, errNotSupported
+}
+func (s *stubCryptoSetup) Get0RTTSealer() (handshake.LongHeaderSealer, error) {
+	return nil, errNotSupported
+}
+func (s *stubCryptoSetup) Get1RTTSealer() (handshake.ShortHeaderSealer, error) {
+	return nil, errNotSupported
+}
+
+// [Psiphon]
+// verifyClientHelloRandom unpacks an Initial packet, extracts the CRYPTO
+// frame, and calls Config.VerifyClientHelloRandom.
+func (s *baseServer) verifyClientHelloRandom(p receivedPacket, hdr *wire.Header) error {
+
+	// TODO: support QUICv2
+	versionNumber := protocol.Version1
+
+	_, initialOpener := handshake.NewInitialAEAD(
+		hdr.DestConnectionID, protocol.PerspectiveServer, versionNumber)
+
+	cs := &stubCryptoSetup{
+		initialOpener: initialOpener,
+	}
+
+	// Make a copy of the packet data since this unpacking modifies it and the
+	// original packet data must be retained for subsequent processing.
+	data := append([]byte(nil), p.data...)
+
+	unpacker := newPacketUnpacker(cs, 0)
+	unpacked, err := unpacker.UnpackLongHeader(hdr, data)
+	if err != nil {
+		return fmt.Errorf("verifyClientHelloRandom: UnpackLongHeader: %w", err)
+	}
+
+	parser := wire.NewFrameParser(s.config.EnableDatagrams, false, false)
+
+	d := unpacked.data
+	for len(d) > 0 {
+		ft, l, err := parser.ParseType(d, protocol.EncryptionInitial)
+		if err != nil {
+			return fmt.Errorf("verifyClientHelloRandom: ParseType: %w", err)
+		}
+		if ft == 0 {
+			return errors.New("verifyClientHelloRandom: invalid frame type")
+		}
+		d = d[l:]
+		var frame wire.Frame
+		frame, l, err = parser.ParseStreamFrame(ft, d, versionNumber)
+		if err != nil {
+			return fmt.Errorf("verifyClientHelloRandom: ParseStreamFrame: %w", err)
+		}
+		if frame == nil {
+			return errors.New("verifyClientHelloRandom: missing CRYPTO frame")
+		}
+		d = d[l:]
+		cryptoFrame, ok := frame.(*wire.CryptoFrame)
+		if !ok {
+			continue
+		}
+		if cryptoFrame.Offset != 0 {
+			return errors.New("verifyClientHelloRandom: unexpected CRYPTO frame offset")
+		}
+		random, err := qtls.ReadClientHelloRandom(cryptoFrame.Data)
+		if err != nil {
+			return fmt.Errorf("verifyClientHelloRandom: ReadClientHelloRandom: %w", err)
+		}
+		if !s.config.VerifyClientHelloRandom(p.remoteAddr, random) {
+			return fmt.Errorf("verifyClientHelloRandom: VerifyClientHelloRandom failed")
+		}
+		break
+	}
+
+	return nil
+}
+
 // validateToken returns false if:
 //   - address is invalid
 //   - token is expired
@@ -700,6 +850,18 @@ func (s *baseServer) handleInitialImpl(p receivedPacket, hdr *wire.Header) error
 	if handler, ok := s.tr.Get(hdr.DestConnectionID); ok {
 		handler.handlePacket(p)
 		return nil
+	}
+
+	// [Psiphon]
+	// A new connection is being established.
+	// Assumes the packet contains the first CRYPTO frame with the ClientHello random.
+	// Drops the Initial packet if verifyClientHelloRandom fails.
+	if s.config.VerifyClientHelloRandom != nil {
+		err := s.verifyClientHelloRandom(p, hdr)
+		if err != nil {
+			p.buffer.Release()
+			return err
+		}
 	}
 
 	var (

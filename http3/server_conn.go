@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"time"
 
+	tls "github.com/Psiphon-Labs/psiphon-tls"
 	"github.com/Psiphon-Labs/quic-go"
 	"github.com/Psiphon-Labs/quic-go/qlogwriter"
 	"github.com/quic-go/qpack"
@@ -165,7 +166,10 @@ func (c *RawServerConn) handleRequestStream(str *stateTrackingStream) {
 	}
 
 	connState := conn.ConnectionState().TLS
-	req.TLS = &connState
+
+	// [Psiphon]
+	req.TLS = tls.UnsafeFromConnectionState(&connState)
+
 	req.RemoteAddr = conn.RemoteAddr().String()
 
 	// Check that the client doesn't send more data in DATA frames than indicated by the Content-Length header (if set).

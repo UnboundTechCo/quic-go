@@ -70,6 +70,11 @@ func TestErrorBeforeClientHelloGeneration(t *testing.T) {
 		protocol.ConnectionID{},
 		&wire.TransportParameters{},
 		tlsConf,
+
+		// [Psiphon]
+		nil,
+		nil,
+
 		false,
 		utils.NewRTTStats(),
 		nil,
@@ -190,6 +195,11 @@ func handshakeWithTLSConf(
 		protocol.ConnectionID{},
 		clientTransportParameters,
 		clientConf,
+
+		// [Psiphon]
+		nil,
+		nil,
+
 		enable0RTT,
 		clientRTTStats,
 		nil,
@@ -283,6 +293,11 @@ func TestTransportParameters(t *testing.T) {
 		protocol.ConnectionID{},
 		cTransportParameters,
 		clientConf,
+
+		// [Psiphon]
+		nil,
+		nil,
+
 		false,
 		utils.NewRTTStats(),
 		nil,

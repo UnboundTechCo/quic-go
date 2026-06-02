@@ -4,6 +4,7 @@ go 1.25.0
 
 require (
 	github.com/Psiphon-Labs/psiphon-tls v0.0.0-20250318183125-2a2fae2db378
+	github.com/Psiphon-Labs/psiphon-tunnel-core v2.0.28+incompatible
 	github.com/quic-go/go-ossfuzz-seeds v0.1.0
 	github.com/quic-go/qpack v0.6.0
 	github.com/stretchr/testify v1.11.1
@@ -15,7 +16,6 @@ require (
 )
 
 require (
-	github.com/Psiphon-Labs/psiphon-tunnel-core v2.0.28+incompatible // indirect
 	github.com/davecgh/go-spew v1.1.1 // indirect
 	github.com/jordanlewis/gcassert v0.0.0-20250430164644-389ef753e22e // indirect
 	github.com/kr/pretty v0.3.1 // indirect

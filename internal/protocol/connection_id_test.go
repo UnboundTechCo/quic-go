@@ -21,21 +21,12 @@ func TestGenerateRandomConnectionIDs(t *testing.T) {
 }
 
 func TestGenerateRandomLengthDestinationConnectionIDs(t *testing.T) {
-	var has8ByteConnID, has20ByteConnID bool
+	// [Psiphon]
 	for range 1000 {
 		c, err := GenerateConnectionIDForInitial()
 		require.NoError(t, err)
-		require.GreaterOrEqual(t, c.Len(), 8)
-		require.LessOrEqual(t, c.Len(), 20)
-		if c.Len() == 8 {
-			has8ByteConnID = true
-		}
-		if c.Len() == 20 {
-			has20ByteConnID = true
-		}
+		require.Equal(t, 8, c.Len())
 	}
-	require.True(t, has8ByteConnID)
-	require.True(t, has20ByteConnID)
 }
 
 func TestConnectionID(t *testing.T) {

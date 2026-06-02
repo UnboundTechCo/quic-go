@@ -263,6 +263,11 @@ func fuzzRunHandshake(
 		protocol.ConnectionID{},
 		clientTP,
 		clientConf,
+
+		// [Psiphon]
+		nil,
+		nil,
+
 		enable0RTTClient,
 		&utils.RTTStats{},
 		nil,

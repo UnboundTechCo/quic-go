@@ -44,6 +44,9 @@ type cryptoStreamHandler interface {
 	HandleMessage([]byte, protocol.EncryptionLevel) error
 	io.Closer
 	ConnectionState() handshake.ConnectionState
+
+	// [Psiphon]
+	TLSConnectionMetrics() tls.ConnectionMetrics
 }
 
 type receivedPacket struct {
@@ -310,10 +313,23 @@ var newConnection = func(
 		connIDGenerator,
 	)
 	s.preSetup()
+
+	// [Psiphon]
+	initialMaxDatagramSize := protocol.ByteCount(s.config.InitialPacketSize)
+	if conf.ServerMaxPacketSizeAdjustment != nil {
+		maxPacketSizeAdjustment := protocol.ByteCount(conf.ServerMaxPacketSizeAdjustment(s.RemoteAddr()))
+		if initialMaxDatagramSize > maxPacketSizeAdjustment {
+			initialMaxDatagramSize -= maxPacketSizeAdjustment
+		}
+	}
+
 	s.rttStats.SetInitialRTT(rtt)
 	s.sentPacketHandler = ackhandler.NewSentPacketHandler(
 		0,
-		protocol.ByteCount(s.config.InitialPacketSize),
+
+		// [Psiphon]
+		initialMaxDatagramSize,
+
 		s.rttStats,
 		&s.connStats,
 		clientAddressValidated,
@@ -323,7 +339,10 @@ var newConnection = func(
 		s.qlogger,
 		s.logger,
 	)
-	s.currentMTUEstimate.Store(uint32(estimateMaxPayloadSize(protocol.ByteCount(s.config.InitialPacketSize))))
+
+	// [Psiphon]
+	s.currentMTUEstimate.Store(uint32(estimateMaxPayloadSize(initialMaxDatagramSize)))
+
 	statelessResetToken := statelessResetter.GetStatelessResetToken(srcConnID)
 	params := &wire.TransportParameters{
 		InitialMaxStreamDataBidiLocal:   protocol.ByteCount(s.config.InitialStreamReceiveWindow),
@@ -440,9 +459,20 @@ var newClientConnection = func(
 	)
 	s.ctx, s.ctxCancel = context.WithCancelCause(ctx)
 	s.preSetup()
+
+	// [Psiphon]
+	initialMaxDatagramSize := protocol.ByteCount(s.config.InitialPacketSize)
+	maxPacketSizeAdjustment := protocol.ByteCount(conf.ClientMaxPacketSizeAdjustment)
+	if initialMaxDatagramSize > maxPacketSizeAdjustment {
+		initialMaxDatagramSize -= maxPacketSizeAdjustment
+	}
+
 	s.sentPacketHandler = ackhandler.NewSentPacketHandler(
 		initialPacketNumber,
-		protocol.ByteCount(s.config.InitialPacketSize),
+
+		// [Psiphon]
+		initialMaxDatagramSize,
+
 		s.rttStats,
 		&s.connStats,
 		false, // has no effect
@@ -452,7 +482,10 @@ var newClientConnection = func(
 		s.qlogger,
 		s.logger,
 	)
-	s.currentMTUEstimate.Store(uint32(estimateMaxPayloadSize(protocol.ByteCount(s.config.InitialPacketSize))))
+
+	// [Psiphon]
+	s.currentMTUEstimate.Store(uint32(estimateMaxPayloadSize(initialMaxDatagramSize)))
+
 	oneRTTStream := newCryptoStream()
 	params := &wire.TransportParameters{
 		InitialMaxStreamDataBidiRemote: protocol.ByteCount(s.config.InitialStreamReceiveWindow),
@@ -486,6 +519,11 @@ var newClientConnection = func(
 		destConnID,
 		params,
 		tlsConf,
+
+		// [Psiphon]
+		conf.ClientHelloSeed,
+		conf.GetClientHelloRandom,
+
 		enable0RTT,
 		s.rttStats,
 		s.qlogger,
@@ -787,6 +825,13 @@ func (c *Conn) ConnectionState() ConnectionState {
 	c.connState.SupportsStreamResetPartialDelivery.Local = c.config.EnableStreamResetPartialDelivery
 	c.connState.GSO = c.conn.capabilities().GSO
 	return c.connState
+}
+
+// [Psiphon]
+func (s *Conn) TLSConnectionMetrics() tls.ConnectionMetrics {
+	s.connStateMutex.Lock()
+	defer s.connStateMutex.Unlock()
+	return s.cryptoStreamHandler.TLSConnectionMetrics()
 }
 
 // ConnectionStats contains statistics about the QUIC connection
@@ -2437,9 +2482,31 @@ func (c *Conn) applyTransportParameters() {
 	if params.MaxUDPPayloadSize > 0 && params.MaxUDPPayloadSize < maxPacketSize {
 		maxPacketSize = params.MaxUDPPayloadSize
 	}
+
+	// [Psiphon]
+	// Adjust the max packet sizes to allow for obfuscation overhead.
+	maxPacketSizeAdjustment := protocol.ByteCount(0)
+	if c.config.ServerMaxPacketSizeAdjustment != nil {
+		maxPacketSizeAdjustment = protocol.ByteCount(c.config.ServerMaxPacketSizeAdjustment(c.conn.RemoteAddr()))
+	} else {
+		maxPacketSizeAdjustment = protocol.ByteCount(c.config.ClientMaxPacketSizeAdjustment)
+	}
+
+	if maxPacketSize > maxPacketSizeAdjustment {
+		maxPacketSize -= maxPacketSizeAdjustment
+	}
+
+	initialMaxPacketSize := protocol.ByteCount(c.config.InitialPacketSize)
+	if initialMaxPacketSize > maxPacketSizeAdjustment {
+		initialMaxPacketSize -= maxPacketSizeAdjustment
+	}
+
 	c.mtuDiscoverer = newMTUDiscoverer(
 		c.rttStats,
-		protocol.ByteCount(c.config.InitialPacketSize),
+
+		// [Psiphon]
+		initialMaxPacketSize,
+
 		maxPacketSize,
 		c.qlogger,
 	)
@@ -2869,14 +2936,33 @@ func (c *Conn) maxPacketSize() protocol.ByteCount {
 		// If the server sends a max_udp_payload_size that's smaller than this size, we can ignore this:
 		// Apparently the server still processed the (fully padded) Initial packet anyway.
 		if c.perspective == protocol.PerspectiveClient {
-			return protocol.ByteCount(c.config.InitialPacketSize)
+
+			// [Psiphon]
+			packetSizeAdjustment := protocol.ByteCount(c.config.ClientMaxPacketSizeAdjustment)
+			initialMaxPacketSize := protocol.ByteCount(c.config.InitialPacketSize)
+
+			if initialMaxPacketSize > packetSizeAdjustment {
+				initialMaxPacketSize -= packetSizeAdjustment
+			}
+
+			return initialMaxPacketSize
 		}
+
 		// On the server side, there's no downside to using 1200 bytes until we received the client's transport
 		// parameters:
 		// * If the first packet didn't contain the entire ClientHello, all we can do is ACK that packet. We don't
 		//   need a lot of bytes for that.
 		// * If it did, we will have processed the transport parameters and initialized the MTU discoverer.
-		return protocol.MinInitialPacketSize
+		packetSizeAdjustment := protocol.ByteCount(0)
+		if c.config.ServerMaxPacketSizeAdjustment != nil {
+			packetSizeAdjustment = protocol.ByteCount(c.config.ServerMaxPacketSizeAdjustment(c.conn.RemoteAddr()))
+		}
+
+		initialPacketSize := protocol.ByteCount(protocol.MinInitialPacketSize)
+		if initialPacketSize > packetSizeAdjustment {
+			initialPacketSize -= packetSizeAdjustment
+		}
+		return initialPacketSize
 	}
 	return c.mtuDiscoverer.CurrentSize()
 }

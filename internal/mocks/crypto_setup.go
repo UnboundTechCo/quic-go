@@ -13,6 +13,7 @@ import (
 	context "context"
 	reflect "reflect"
 
+	tls "github.com/Psiphon-Labs/psiphon-tls"
 	handshake "github.com/Psiphon-Labs/quic-go/internal/handshake"
 	protocol "github.com/Psiphon-Labs/quic-go/internal/protocol"
 	gomock "go.uber.org/mock/gomock"
@@ -35,6 +36,11 @@ func NewMockCryptoSetup(ctrl *gomock.Controller) *MockCryptoSetup {
 	mock := &MockCryptoSetup{ctrl: ctrl}
 	mock.recorder = &MockCryptoSetupMockRecorder{mock}
 	return mock
+}
+
+// [Psiphon]
+func (m *MockCryptoSetup) TLSConnectionMetrics() tls.ConnectionMetrics {
+	return tls.ConnectionMetrics{}
 }
 
 // EXPECT returns an object that allows the caller to indicate expected use.

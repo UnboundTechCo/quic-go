@@ -104,7 +104,7 @@ func TestMarshalAndUnmarshalTransportParameters(t *testing.T) {
 		EnableResetStreamAt:             getRandomValue()%2 == 0,
 		MinAckDelay:                     &minAckDelay,
 	}
-	data := params.Marshal(protocol.PerspectiveServer)
+	data := params.Marshal(protocol.PerspectiveServer, nil)
 
 	p := &TransportParameters{}
 	require.NoError(t, p.Unmarshal(data, protocol.PerspectiveServer))
@@ -142,8 +142,8 @@ func TestMarshalAdditionalTransportParameters(t *testing.T) {
 	result = append(result, []byte("foobar")...)
 
 	params := &TransportParameters{}
-	require.True(t, bytes.Contains(params.Marshal(protocol.PerspectiveClient), result))
-	require.False(t, bytes.Contains(params.Marshal(protocol.PerspectiveServer), result))
+	require.True(t, bytes.Contains(params.Marshal(protocol.PerspectiveClient, nil), result))
+	require.False(t, bytes.Contains(params.Marshal(protocol.PerspectiveServer, nil), result))
 }
 
 func TestMarshalRetrySourceConnectionID(t *testing.T) {
@@ -151,7 +151,7 @@ func TestMarshalRetrySourceConnectionID(t *testing.T) {
 	data := (&TransportParameters{
 		StatelessResetToken:     &protocol.StatelessResetToken{},
 		ActiveConnectionIDLimit: 2,
-	}).Marshal(protocol.PerspectiveServer)
+	}).Marshal(protocol.PerspectiveServer, nil)
 	var p TransportParameters
 	require.NoError(t, p.Unmarshal(data, protocol.PerspectiveServer))
 	require.Nil(t, p.RetrySourceConnectionID)
@@ -162,7 +162,7 @@ func TestMarshalRetrySourceConnectionID(t *testing.T) {
 		RetrySourceConnectionID: &rcid,
 		StatelessResetToken:     &protocol.StatelessResetToken{},
 		ActiveConnectionIDLimit: 2,
-	}).Marshal(protocol.PerspectiveServer)
+	}).Marshal(protocol.PerspectiveServer, nil)
 	p = TransportParameters{}
 	require.NoError(t, p.Unmarshal(data, protocol.PerspectiveServer))
 	require.NotNil(t, p.RetrySourceConnectionID)
@@ -177,12 +177,12 @@ func TestTransportParameterNoMaxAckDelayIfDefault(t *testing.T) {
 		dataDefault := (&TransportParameters{
 			MaxAckDelay:         protocol.DefaultMaxAckDelay,
 			StatelessResetToken: &protocol.StatelessResetToken{},
-		}).Marshal(protocol.PerspectiveServer)
+		}).Marshal(protocol.PerspectiveServer, nil)
 		defaultLen += len(dataDefault)
 		data := (&TransportParameters{
 			MaxAckDelay:         maxAckDelay,
 			StatelessResetToken: &protocol.StatelessResetToken{},
-		}).Marshal(protocol.PerspectiveServer)
+		}).Marshal(protocol.PerspectiveServer, nil)
 		dataLen += len(data)
 	}
 	entryLen := quicvarint.Len(uint64(ackDelayExponentParameterID)) +
@@ -198,12 +198,12 @@ func TestTransportParameterNoAckDelayExponentIfDefault(t *testing.T) {
 		dataDefault := (&TransportParameters{
 			AckDelayExponent:    protocol.DefaultAckDelayExponent,
 			StatelessResetToken: &protocol.StatelessResetToken{},
-		}).Marshal(protocol.PerspectiveServer)
+		}).Marshal(protocol.PerspectiveServer, nil)
 		defaultLen += len(dataDefault)
 		data := (&TransportParameters{
 			AckDelayExponent:    protocol.DefaultAckDelayExponent + 1,
 			StatelessResetToken: &protocol.StatelessResetToken{},
-		}).Marshal(protocol.PerspectiveServer)
+		}).Marshal(protocol.PerspectiveServer, nil)
 		dataLen += len(data)
 	}
 	entryLen := quicvarint.Len(uint64(ackDelayExponentParameterID)) +
@@ -217,7 +217,7 @@ func TestTransportParameterSetsDefaultValuesWhenNotSent(t *testing.T) {
 		AckDelayExponent:        protocol.DefaultAckDelayExponent,
 		StatelessResetToken:     &protocol.StatelessResetToken{},
 		ActiveConnectionIDLimit: protocol.DefaultActiveConnectionIDLimit,
-	}).Marshal(protocol.PerspectiveServer)
+	}).Marshal(protocol.PerspectiveServer, nil)
 	p := &TransportParameters{}
 	require.NoError(t, p.Unmarshal(data, protocol.PerspectiveServer))
 	require.EqualValues(t, protocol.DefaultAckDelayExponent, p.AckDelayExponent)
@@ -427,7 +427,7 @@ func TestTransportParameterErrors(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var err error
 			if tt.params != nil {
-				data := tt.params.Marshal(tt.perspective)
+				data := tt.params.Marshal(tt.perspective, nil)
 				err = (&TransportParameters{}).Unmarshal(data, tt.perspective)
 			} else {
 				err = (&TransportParameters{}).Unmarshal(tt.data, tt.perspective)
@@ -521,7 +521,7 @@ func testTransportParameterPreferredAddress(t *testing.T, hasIPv4, hasIPv6 bool)
 		PreferredAddress:        pa,
 		StatelessResetToken:     &protocol.StatelessResetToken{},
 		ActiveConnectionIDLimit: 2,
-	}).Marshal(protocol.PerspectiveServer)
+	}).Marshal(protocol.PerspectiveServer, nil)
 	p := &TransportParameters{}
 	require.NoError(t, p.Unmarshal(data, protocol.PerspectiveServer))
 	if hasIPv4 {
@@ -563,7 +563,7 @@ func TestTransportParameterPreferredAddressZeroLengthConnectionID(t *testing.T) 
 	data := (&TransportParameters{
 		PreferredAddress:    pa,
 		StatelessResetToken: &protocol.StatelessResetToken{},
-	}).Marshal(protocol.PerspectiveServer)
+	}).Marshal(protocol.PerspectiveServer, nil)
 	p := &TransportParameters{}
 	err := p.Unmarshal(data, protocol.PerspectiveServer)
 	require.Error(t, err)
@@ -917,7 +917,7 @@ func benchmarkTransportParameters(b *testing.B, withPreferredAddress bool) {
 			StatelessResetToken: token2,
 		}
 	}
-	data := params.Marshal(protocol.PerspectiveServer)
+	data := params.Marshal(protocol.PerspectiveServer, nil)
 
 	var p TransportParameters
 	for b.Loop() {
@@ -954,7 +954,7 @@ func FuzzTransportParameters(f *testing.F) {
 		StatelessResetToken:     &protocol.StatelessResetToken{},
 		ActiveConnectionIDLimit: 7,
 		MaxDatagramFrameSize:    1200,
-	}).Marshal(protocol.PerspectiveServer)
+	}).Marshal(protocol.PerspectiveServer, nil)
 
 	rcid := protocol.ParseConnectionID([]byte{0xde, 0xad, 0xc0, 0xde})
 	minAckDelay := 42 * time.Millisecond
@@ -965,17 +965,17 @@ func FuzzTransportParameters(f *testing.F) {
 		{(&TransportParameters{
 			StatelessResetToken:     &protocol.StatelessResetToken{},
 			ActiveConnectionIDLimit: 2,
-		}).Marshal(protocol.PerspectiveServer), savedParams},
+		}).Marshal(protocol.PerspectiveServer, nil), savedParams},
 		{zeroRTTParams, savedParams},
 		{(&TransportParameters{
 			ActiveConnectionIDLimit: 2,
 			RetrySourceConnectionID: &rcid,
-		}).Marshal(protocol.PerspectiveClient), savedParams},
+		}).Marshal(protocol.PerspectiveClient, nil), savedParams},
 		{(&TransportParameters{
 			EnableResetStreamAt:     true,
 			RetrySourceConnectionID: &rcid,
 			MinAckDelay:             &minAckDelay,
-		}).Marshal(protocol.PerspectiveClient), savedParams},
+		}).Marshal(protocol.PerspectiveClient, nil), savedParams},
 		// session ticket
 		{savedParams, savedParams},
 		// with preferred address
@@ -988,7 +988,7 @@ func FuzzTransportParameters(f *testing.F) {
 				ConnectionID:        protocol.ParseConnectionID([]byte{0xde, 0xad, 0xbe, 0xef}),
 				StatelessResetToken: protocol.StatelessResetToken{16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1},
 			},
-		}).Marshal(protocol.PerspectiveServer), savedParams},
+		}).Marshal(protocol.PerspectiveServer, nil), savedParams},
 	} {
 		corpus.Add(seed.Data, seed.SavedData)
 	}
@@ -1012,7 +1012,7 @@ func fuzzTransportParameters(t *testing.T, data []byte, sentBy protocol.Perspect
 	checkTransportParameterInvariants(t, tp, sentBy)
 
 	tp2 := &TransportParameters{}
-	if err := tp2.Unmarshal(tp.Marshal(sentBy), sentBy); err != nil {
+	if err := tp2.Unmarshal(tp.Marshal(sentBy, nil), sentBy); err != nil {
 		t.Fatalf("error unmarshaling re-marshaled transport parameters: %s", err)
 	}
 	checkTransportParameterInvariants(t, tp2, sentBy)

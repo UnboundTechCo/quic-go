@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	tls "github.com/Psiphon-Labs/psiphon-tls"
 	"github.com/Psiphon-Labs/quic-go"
 	"github.com/Psiphon-Labs/quic-go/http3/qlog"
 	"github.com/Psiphon-Labs/quic-go/qlogwriter"
@@ -478,7 +479,10 @@ func (c *ClientConn) doRequest(req *http.Request, str *RequestStream) (*http.Res
 		break
 	}
 	connState := c.conn.ConnectionState().TLS
-	res.TLS = &connState
+
+	// [Psiphon]
+	res.TLS = tls.UnsafeFromConnectionState(&connState)
+
 	res.Request = req
 	return res, nil
 }

@@ -101,6 +101,7 @@ func traceTLSHandshakeStart(trace *httptrace.ClientTrace) {
 
 func traceTLSHandshakeDone(trace *httptrace.ClientTrace, state tls.ConnectionState, err error) {
 	if trace != nil && trace.TLSHandshakeDone != nil {
-		trace.TLSHandshakeDone(state, err)
+		// [Psiphon]
+		trace.TLSHandshakeDone(*tls.UnsafeFromConnectionState(&state), err)
 	}
 }
