@@ -2,8 +2,12 @@
 
 package self_test
 
-import tls "github.com/Psiphon-Labs/psiphon-tls"
+import (
+	std_tls "crypto/tls"
 
-func getCurveID(connState tls.ConnectionState) tls.CurveID {
-	return connState.CurveID
+	tls "github.com/Psiphon-Labs/psiphon-tls"
+)
+
+func getCurveID(connState tls.ConnectionState) std_tls.CurveID {
+	return tls.UnsafeFromConnectionState(&connState).CurveID
 }

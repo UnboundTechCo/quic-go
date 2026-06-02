@@ -3,6 +3,7 @@ package self_test
 import (
 	"bytes"
 	"context"
+	std_tls "crypto/tls"
 	"fmt"
 	"io"
 	mrand "math/rand/v2"
@@ -309,9 +310,9 @@ func TestHandshakeWithPacketLoss(t *testing.T) {
 								conn := test.fn(t, ln, clientConn, clientConf, timeout, data)
 								curveID := getCurveID(conn.ConnectionState().TLS)
 								if conf.postQuantum {
-									require.Equal(t, tls.X25519MLKEM768, curveID)
+									require.Equal(t, std_tls.X25519MLKEM768, curveID)
 								} else {
-									require.Equal(t, tls.CurveP384, curveID)
+									require.Equal(t, std_tls.CurveP384, curveID)
 								}
 
 								if pattern != dropPatternDropOneThirdOfPackets {
